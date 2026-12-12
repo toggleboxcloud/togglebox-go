@@ -102,6 +102,38 @@ func TestSecurityGroupCreateSurvivesIndeterminate(t *testing.T) {
 	}
 }
 
+func TestSecurityGroupReadsRuleSource(t *testing.T) {
+	var g SecurityGroup
+	err := json.Unmarshal([]byte(`{"rules":[
+		{"protocol":"TCP","rule_type":"INBOUND","range":"22","icmp_type":"","ip":"198.51.100.0","size":"256"},
+		{"protocol":"TCP","rule_type":"INBOUND","range":"80","icmp_type":"","ip":"10.0.0.5","size":"1"},
+		{"protocol":"TCP","rule_type":"INBOUND","range":"443","icmp_type":"","ip":"192.168.0.1","size":"5"},
+		{"protocol":"ALL","rule_type":"OUTBOUND","range":"","icmp_type":"","ip":"","size":""}]}`), &g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, r := range g.Rules {
+		got = append(got, r.Source)
+	}
+	if want := []string{"198.51.100.0/24", "10.0.0.5", "192.168.0.1-192.168.0.5", ""}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("sources = %q, want %q", got, want)
+	}
+	config := []SGRule{
+		{Direction: "inbound", Protocol: "TCP", Port: "22", Source: "198.51.100.7/24"},
+		{Direction: "inbound", Protocol: "TCP", Port: "80", Source: "10.0.0.5/32"},
+		{Direction: "inbound", Protocol: "TCP", Port: "443", Source: "192.168.0.1-192.168.0.5"},
+		{Direction: "outbound", Protocol: "ALL"},
+	}
+	if !SameRules(g.Rules, config) {
+		t.Fatal("equivalent sources reported as drift")
+	}
+	config[0].Source = "203.0.113.0/24"
+	if SameRules(g.Rules, config) {
+		t.Fatal("changed source not reported as drift")
+	}
+}
+
 func TestCreateVolumeFindsTheNewOne(t *testing.T) {
 	done := false
 	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
