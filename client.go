@@ -64,6 +64,10 @@ type envelope struct {
 // parses, even when an *Error is also returned. A non-*Error return means the
 // outcome is unknown (transport failure), so an idempotent retry is safe.
 func (c *Client) do(ctx context.Context, method, path string, query url.Values, body, out any) error {
+	return c.doWithKey(ctx, method, path, query, body, out, "")
+}
+
+func (c *Client) doWithKey(ctx context.Context, method, path string, query url.Values, body, out any, key string) error {
 	base := c.BaseURL
 	if base == "" {
 		base = DefaultBaseURL
@@ -89,6 +93,9 @@ func (c *Client) do(ctx context.Context, method, path string, query url.Values, 
 		return fmt.Errorf("togglebox: API URL must use HTTPS outside loopback")
 	}
 	req.Header.Set("Authorization", "Bearer "+c.Token)
+	if key != "" {
+		req.Header.Set("Idempotency-Key", key)
+	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")

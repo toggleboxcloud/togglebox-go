@@ -15,6 +15,10 @@ import (
 
 // VM is the part of a VM row the API returns that callers need.
 type VM struct {
+	ManagedService *struct {
+		Application string `json:"application_id"`
+		VMID        Int    `json:"vm_id"`
+	} `json:"managed_service"`
 	ID          Int        `json:"ID"`
 	Name        string     `json:"NAME"` // the name destroy must be confirmed with
 	State       Int        `json:"STATE"`
@@ -95,10 +99,16 @@ func (c *Client) ListVMs(ctx context.Context, serviceID int) ([]VM, error) {
 // exactly. The read is always fresh and excludes destroyed VMs.
 func (c *Client) ListVMsByRef(ctx context.Context, serviceID int, ref string) ([]VM, error) {
 	var out struct {
-		VMs vmList `json:"vms"`
+		VMs *vmList `json:"vms"`
 	}
 	err := c.do(ctx, http.MethodGet, svc(serviceID)+"/vms", url.Values{"external_ref": {ref}}, nil, &out)
-	return out.VMs, err
+	if err != nil {
+		return nil, err
+	}
+	if out.VMs == nil {
+		return nil, errors.New("togglebox: missing owner inventory")
+	}
+	return *out.VMs, nil
 }
 
 // GetVM reads one VM, or returns ErrNotFound for one that is destroyed or
